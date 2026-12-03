@@ -1,4 +1,4 @@
-import {ArrowUpRight, Bot, MessageCircle} from 'lucide-react';
+import {Bot} from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
 import {useState, type MouseEvent} from 'react';
 
@@ -119,23 +119,14 @@ export function LiveChatBotSection() {
                 </div>
 
                 <div className="shrink-0">
-                  <div className="group/btn relative inline-flex w-full sm:w-auto rounded-xl p-[1px] bg-gradient-to-r from-red-500/80 via-blue-400/90 to-indigo-500/80 shadow-[0_10px_35px_-8px_rgba(59,130,246,0.65)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_40px_-6px_rgba(59,130,246,0.85)]">
-                    <div
-                      className="pointer-events-none absolute -inset-1 rounded-2xl bg-gradient-to-r from-red-600/25 via-blue-500/30 to-indigo-600/25 opacity-75 blur-lg transition-opacity duration-300 group-hover/btn:opacity-100"
-                      aria-hidden="true"
-                    />
-                    <a
-                      href={SUPPORT_BOT_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="relative inline-flex w-full sm:w-auto items-center justify-center gap-3 overflow-hidden rounded-[11px] bg-gradient-to-r from-[#0e1730] via-[#172554] to-[#1e1b4b] px-7 py-4 text-sm font-display font-bold tracking-[0.16em] text-white uppercase shadow-inner shadow-white/15 transition-all duration-200 group-hover/btn:from-[#17203f] group-hover/btn:via-[#1d3373] group-hover/btn:to-[#272364] active:scale-[0.99] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                    >
-                      <span className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent" />
-                      <MessageCircle className="h-4 w-4 shrink-0 text-blue-300" />
-                      <span>CHAT BOT</span>
-                      <ArrowUpRight className="h-4 w-4 shrink-0 text-blue-300 transition-transform duration-200 group-hover/btn:translate-x-0.5 group-hover/btn:-translate-y-0.5" />
-                    </a>
-                  </div>
+                  <a
+                    href={SUPPORT_BOT_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group/btn relative inline-flex w-full sm:w-auto items-center justify-center overflow-hidden rounded-xl bg-gradient-to-r from-red-600 via-rose-600 to-blue-600 px-7 py-4 text-sm font-display font-bold tracking-[0.16em] text-white uppercase shadow-xl shadow-blue-950/40 transition-all duration-200 hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    <span>CHAT BOT</span>
+                  </a>
                 </div>
               </div>
             </div>

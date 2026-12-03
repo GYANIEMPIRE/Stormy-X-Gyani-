@@ -18,6 +18,7 @@ import {
   type RequestStatus,
   type SupportRequestRecord,
 } from '../types/requests.ts';
+import {parseApiJson, resolveApiUrl} from '../utils/api.ts';
 
 interface AdminDashboardModalProps {
   open: boolean;
@@ -89,10 +90,12 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    fetch('/api/admin/status')
-      .then((res) => res.json())
-      .then((data: AdminAuthStatus) => {
-        if (!cancelled) setAuthStatus(data);
+    fetch(resolveApiUrl('/api/admin/status'))
+      .then((res) => parseApiJson<AdminAuthStatus & {ok?: boolean; message?: string}>(res))
+      .then(({data}) => {
+        if (!cancelled) {
+          setAuthStatus(data || {configured: true, requiresBootstrap: false});
+        }
       })
       .catch(() => {
         if (!cancelled) setAuthStatus({configured: true, requiresBootstrap: false});
@@ -112,14 +115,14 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
         if (statusFilter !== 'all') params.set('status', statusFilter);
         if (searchQuery.trim()) params.set('q', searchQuery.trim());
 
-        const res = await fetch(`/api/admin/requests?${params.toString()}`, {
+        const res = await fetch(resolveApiUrl(`/api/admin/requests?${params.toString()}`), {
           headers: {Authorization: `Bearer ${activeToken}`},
         });
-        const data = (await res.json().catch(() => null)) as {
+        const {data, diagnosticMessage} = await parseApiJson<{
           ok?: boolean;
           requests?: SupportRequestRecord[];
           message?: string;
-        } | null;
+        }>(res);
 
         if (res.status === 401) {
           setToken(null);
@@ -127,7 +130,7 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
           return;
         }
         if (!res.ok || !data?.ok || !Array.isArray(data.requests)) {
-          setRequestsError(data?.message || 'Unable to load requests.');
+          setRequestsError(data?.message || diagnosticMessage || 'Unable to load requests.');
           return;
         }
         setRequests(data.requests);
@@ -142,13 +145,13 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
 
   const fetchTelegramStatus = useCallback(async (activeToken: string) => {
     try {
-      const res = await fetch('/api/admin/telegram-status', {
+      const res = await fetch(resolveApiUrl('/api/admin/telegram-status'), {
         headers: {Authorization: `Bearer ${activeToken}`},
       });
-      const data = (await res.json().catch(() => null)) as {
+      const {data} = await parseApiJson<{
         ok?: boolean;
         message?: string;
-      } | null;
+      }>(res);
       if (data && typeof data.message === 'string') {
         setTelegramStatus({ok: Boolean(data.ok), message: data.message});
       }
@@ -178,18 +181,18 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
 
     setAuthLoading(true);
     try {
-      const res = await fetch('/api/admin/bootstrap', {
+      const res = await fetch(resolveApiUrl('/api/admin/bootstrap'), {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({passcode: passcode.trim()}),
       });
-      const data = (await res.json().catch(() => null)) as {
+      const {data, diagnosticMessage} = await parseApiJson<{
         ok?: boolean;
         token?: string;
         message?: string;
-      } | null;
+      }>(res);
       if (!res.ok || !data?.ok || !data.token) {
-        setAuthError(data?.message || 'Unable to initialize admin passcode.');
+        setAuthError(data?.message || diagnosticMessage || 'Unable to initialize admin passcode.');
         return;
       }
       setToken(data.token);
@@ -213,18 +216,18 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
 
     setAuthLoading(true);
     try {
-      const res = await fetch('/api/admin/login', {
+      const res = await fetch(resolveApiUrl('/api/admin/login'), {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({passcode: passcode.trim()}),
       });
-      const data = (await res.json().catch(() => null)) as {
+      const {data, diagnosticMessage} = await parseApiJson<{
         ok?: boolean;
         token?: string;
         message?: string;
-      } | null;
+      }>(res);
       if (!res.ok || !data?.ok || !data.token) {
-        setAuthError(data?.message || 'Invalid admin passcode.');
+        setAuthError(data?.message || diagnosticMessage || 'Invalid admin passcode.');
         return;
       }
       setToken(data.token);
@@ -240,18 +243,21 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
     if (!token) return;
     setUpdatingStatusId(requestId);
     try {
-      const res = await fetch(`/api/admin/requests/${encodeURIComponent(requestId)}/status`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({status: nextStatus}),
-      });
-      const data = (await res.json().catch(() => null)) as {
+      const res = await fetch(
+        resolveApiUrl(`/api/admin/requests/${encodeURIComponent(requestId)}/status`),
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({status: nextStatus}),
+        }
+      );
+      const {data} = await parseApiJson<{
         ok?: boolean;
         request?: SupportRequestRecord;
-      } | null;
+      }>(res);
       if (res.ok && data?.ok && data.request) {
         setRequests((prev) =>
           prev.map((item) => (item.requestId === requestId ? data.request! : item))
@@ -286,7 +292,7 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
     setActionFeedback(null);
     try {
       const res = await fetch(
-        `/api/admin/requests/${encodeURIComponent(selectedRequest.requestId)}/send-price`,
+        resolveApiUrl(`/api/admin/requests/${encodeURIComponent(selectedRequest.requestId)}/send-price`),
         {
           method: 'POST',
           headers: {
@@ -299,16 +305,16 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
           }),
         }
       );
-      const data = (await res.json().catch(() => null)) as {
+      const {data, diagnosticMessage} = await parseApiJson<{
         ok?: boolean;
         request?: SupportRequestRecord;
         message?: string;
-      } | null;
+      }>(res);
 
       if (!res.ok || !data?.ok || !data.request) {
         setActionFeedback({
           ok: false,
-          message: data?.message || 'Unable to deliver price quotation.',
+          message: data?.message || diagnosticMessage || 'Unable to deliver price quotation.',
         });
         return;
       }
@@ -339,7 +345,7 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
     setActionFeedback(null);
     try {
       const res = await fetch(
-        `/api/admin/requests/${encodeURIComponent(selectedRequest.requestId)}/reply`,
+        resolveApiUrl(`/api/admin/requests/${encodeURIComponent(selectedRequest.requestId)}/reply`),
         {
           method: 'POST',
           headers: {
@@ -349,16 +355,16 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
           body: JSON.stringify({message: replyMessage.trim()}),
         }
       );
-      const data = (await res.json().catch(() => null)) as {
+      const {data, diagnosticMessage} = await parseApiJson<{
         ok?: boolean;
         request?: SupportRequestRecord;
         message?: string;
-      } | null;
+      }>(res);
 
       if (!res.ok || !data?.ok || !data.request) {
         setActionFeedback({
           ok: false,
-          message: data?.message || 'Unable to send reply.',
+          message: data?.message || diagnosticMessage || 'Unable to send reply.',
         });
         return;
       }

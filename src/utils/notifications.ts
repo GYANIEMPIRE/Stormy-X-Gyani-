@@ -1,4 +1,5 @@
 import type {RequestCategory, TargetType} from '../types/requests.ts';
+import {resolveApiUrl} from './api.ts';
 
 export const PORTAL_NOTIFICATION_TITLE = 'Team Tornado';
 export const PORTAL_NOTIFICATION_ICON = '/assets/aistudio/IMG_20261128_022038_147_f8f5f559.jpg';
@@ -180,7 +181,7 @@ export async function subscribeDeviceForRequestPush(requestId: string): Promise<
       return false;
     }
 
-    const keyRes = await fetch('/api/push/vapid-public-key');
+    const keyRes = await fetch(resolveApiUrl('/api/push/vapid-public-key'));
     const keyData = (await keyRes.json().catch(() => null)) as {
       ok?: boolean;
       publicKey?: string;
@@ -198,7 +199,7 @@ export async function subscribeDeviceForRequestPush(requestId: string): Promise<
       });
     }
 
-    const saveRes = await fetch('/api/push/subscribe', {
+    const saveRes = await fetch(resolveApiUrl('/api/push/subscribe'), {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
@@ -333,7 +334,7 @@ export async function checkAndTriggerConfirmedNotifications(): Promise<void> {
 
   try {
     const idsParam = tracked.map((item) => encodeURIComponent(item.requestId)).join(',');
-    const res = await fetch(`/api/requests/confirmed-status?ids=${idsParam}`);
+    const res = await fetch(resolveApiUrl(`/api/requests/confirmed-status?ids=${idsParam}`));
     if (!res.ok) return;
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;

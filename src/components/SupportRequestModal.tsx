@@ -29,6 +29,7 @@ import {
   saveTrackedRequestForNotification,
   syncStoredRequestsPushSubscriptions,
 } from '../utils/notifications.ts';
+import {parseApiJson, resolveApiUrl} from '../utils/api.ts';
 
 export interface DispatchedReceipt {
   requestId: string;
@@ -252,7 +253,7 @@ function SupportRequestForm({category, onClose, onDone}: RequestFormProps) {
 
     setSubmitting(true);
     try {
-      const response = await fetch('/api/requests', {
+      const response = await fetch(resolveApiUrl('/api/requests'), {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
@@ -272,10 +273,11 @@ function SupportRequestForm({category, onClose, onDone}: RequestFormProps) {
         }),
       });
 
-      const data = (await response.json().catch(() => null)) as SubmitRequestResponse | null;
+      const {data, diagnosticMessage} = await parseApiJson<SubmitRequestResponse>(response);
       if (!response.ok || !data?.ok || !data.requestId || !data.supportChatUrl) {
         setErrorMessage(
           data?.message ||
+            diagnosticMessage ||
             'Submission failed. Please verify your details and try again.'
         );
         return;
