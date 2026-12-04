@@ -23,6 +23,7 @@ import {parseApiJson, resolveApiUrl} from '../utils/api.ts';
 interface AdminDashboardModalProps {
   open: boolean;
   onClose: () => void;
+  onAuthenticated?: () => void;
 }
 
 function getStatusStyles(status: RequestStatus): string {
@@ -46,7 +47,7 @@ function getStatusStyles(status: RequestStatus): string {
   }
 }
 
-export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
+export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashboardModalProps) {
   const [authStatus, setAuthStatus] = useState<AdminAuthStatus | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [passcode, setPasscode] = useState('');
@@ -199,6 +200,7 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
       setPasscode('');
       setConfirmPasscode('');
       setAuthStatus({configured: true, requiresBootstrap: false});
+      onAuthenticated?.();
     } catch {
       setAuthError('Network error during setup.');
     } finally {
@@ -232,6 +234,7 @@ export function AdminDashboardModal({open, onClose}: AdminDashboardModalProps) {
       }
       setToken(data.token);
       setPasscode('');
+      onAuthenticated?.();
     } catch {
       setAuthError('Network error while signing in.');
     } finally {

@@ -6,12 +6,14 @@ interface NavbarProps {
   onOpenRequestSelector: () => void;
   onOpenAdmin: () => void;
   onOpenContactDesk: () => void;
+  showAdminButton?: boolean;
 }
 
 export function Navbar({
   onOpenRequestSelector,
   onOpenAdmin,
   onOpenContactDesk,
+  showAdminButton = false,
 }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [emblemError, setEmblemError] = useState(false);
@@ -80,13 +82,15 @@ export function Navbar({
           >
             FAQs
           </a>
-          <button
-            type="button"
-            onClick={onOpenAdmin}
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 underline-offset-4 hover:underline cursor-pointer"
-          >
-            Admin
-          </button>
+          {showAdminButton && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0 underline-offset-4 hover:underline cursor-pointer"
+            >
+              Admin
+            </button>
+          )}
         </nav>
 
         {/* Zone 3: Primary CTA */}
@@ -168,16 +172,18 @@ export function Navbar({
           >
             FAQs
           </a>
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onOpenAdmin();
-            }}
-            className="w-full text-left rounded-lg px-3 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/5"
-          >
-            Admin Dashboard
-          </button>
+          {showAdminButton && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenAdmin();
+              }}
+              className="w-full text-left rounded-lg px-3 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/5"
+            >
+              Admin Dashboard
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

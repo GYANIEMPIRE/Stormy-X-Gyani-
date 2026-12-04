@@ -3,6 +3,7 @@ import {AnimatePresence, motion} from 'motion/react';
 import {useEffect, useState} from 'react';
 import {AdminDashboardModal} from './components/AdminDashboardModal.tsx';
 import {HeroSection} from './components/HeroSection.tsx';
+import {LegalCenterPage, type PolicyId} from './components/LegalCenterPage.tsx';
 import {LiveChatBotSection} from './components/LiveChatBotSection.tsx';
 import {Navbar} from './components/Navbar.tsx';
 import {OfflineIndicator} from './components/OfflineIndicator.tsx';
@@ -26,14 +27,158 @@ import {
 } from './utils/notifications.ts';
 
 const SUPPORT_BOT_FALLBACK_URL = 'https://t.me/HelpLine24x7bot';
+const VALID_POLICIES: ReadonlySet<PolicyId> = new Set([
+  'privacy',
+  'terms',
+  'refund',
+  'disclaimer',
+  'contact',
+]);
+
+function parseLegalHash(rawHash: string): {open: boolean; policy: PolicyId} {
+  const cleaned = rawHash.replace(/^#\/?/, '').trim().toLowerCase();
+  if (cleaned === 'legal' || cleaned.startsWith('legal/')) {
+    const maybePolicy = cleaned.split('/')[1] as PolicyId | undefined;
+    if (maybePolicy && VALID_POLICIES.has(maybePolicy)) {
+      return {open: true, policy: maybePolicy};
+    }
+    return {open: true, policy: 'terms'};
+  }
+  return {open: false, policy: 'terms'};
+}
+
+const OWNER_UI_STORAGE_KEY = 'tt_owner_ui';
+
+function readStoredOwnerUi(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(OWNER_UI_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function isAdminEntryUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const searchAdmin = new URLSearchParams(window.location.search).get('admin');
+  const hashClean = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
+  return searchAdmin === '1' || hashClean === 'admin';
+}
+
+function isAdminHideUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const searchAdmin = new URLSearchParams(window.location.search).get('admin');
+  const hashClean = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
+  return searchAdmin === '0' || hashClean === 'admin-off';
+}
 
 export default function App() {
-  const [showWelcome, setShowWelcome] = useState(true);
+  const initialLegal = typeof window !== 'undefined' ? parseLegalHash(window.location.hash) : {open: false, policy: 'terms' as PolicyId};
+  const initialAdminOpen = typeof window !== 'undefined' ? isAdminEntryUrl() : false;
+  const [showWelcome, setShowWelcome] = useState(!initialLegal.open && !initialAdminOpen);
+  const [legalOpen, setLegalOpen] = useState(initialLegal.open);
+  const [activePolicy, setActivePolicy] = useState<PolicyId>(initialLegal.policy);
   const [activeRequestForm, setActiveRequestForm] = useState<RequestCategory | null>(null);
-  const [adminOpen, setAdminOpen] = useState(false);
+  const [isOwnerUiEnabled, setIsOwnerUiEnabled] = useState<boolean>(() => readStoredOwnerUi());
+  const [adminOpen, setAdminOpen] = useState(initialAdminOpen);
   const [doneReceipt, setDoneReceipt] = useState<DispatchedReceipt | null>(null);
   const [showDirectDeskPage, setShowDirectDeskPage] = useState(false);
   const [showContactDeskPage, setShowContactDeskPage] = useState(false);
+
+  const openOwnerAdminModal = () => {
+    setShowWelcome(false);
+    setLegalOpen(false);
+    setAdminOpen(true);
+  };
+
+  const handleOwnerAuthenticated = () => {
+    setIsOwnerUiEnabled(true);
+    try {
+      window.localStorage.setItem(OWNER_UI_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  useEffect(() => {
+    if (isAdminHideUrl()) {
+      setIsOwnerUiEnabled(false);
+      setAdminOpen(false);
+      try {
+        window.localStorage.removeItem(OWNER_UI_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const syncFromHash = () => {
+      if (isAdminHideUrl()) {
+        setIsOwnerUiEnabled(false);
+        setAdminOpen(false);
+        try {
+          window.localStorage.removeItem(OWNER_UI_STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+        return;
+      }
+      if (isAdminEntryUrl()) {
+        setShowWelcome(false);
+        setLegalOpen(false);
+        setAdminOpen(true);
+        return;
+      }
+      const parsed = parseLegalHash(window.location.hash);
+      setLegalOpen(parsed.open);
+      if (parsed.open) {
+        setActivePolicy(parsed.policy);
+        setShowWelcome(false);
+        window.scrollTo({top: 0, behavior: 'auto'});
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setShowWelcome(false);
+        setLegalOpen(false);
+        setAdminOpen(true);
+      }
+    };
+
+    window.addEventListener('hashchange', syncFromHash);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('hashchange', syncFromHash);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  const openLegalCenter = (policy: PolicyId = 'terms') => {
+    setActivePolicy(policy);
+    setLegalOpen(true);
+    setShowWelcome(false);
+    const targetHash = `#legal/${policy}`;
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+    window.scrollTo({top: 0, behavior: 'auto'});
+  };
+
+  const selectLegalPolicy = (policy: PolicyId) => {
+    setActivePolicy(policy);
+    const targetHash = `#legal/${policy}`;
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash);
+    }
+  };
+
+  const closeLegalCenter = () => {
+    setLegalOpen(false);
+    if (window.location.hash.startsWith('#legal')) {
+      window.history.pushState(null, '', window.location.pathname + window.location.search);
+    }
+    window.scrollTo({top: 0, behavior: 'auto'});
+  };
 
   useEffect(() => {
     if (!showDirectDeskPage && !showContactDeskPage) return;
@@ -103,6 +248,19 @@ export default function App() {
     };
   }, []);
 
+  if (legalOpen) {
+    return (
+      <>
+        <LegalCenterPage
+          activePolicy={activePolicy}
+          onSelectPolicy={selectLegalPolicy}
+          onBackToPortal={closeLegalCenter}
+        />
+        <OfflineIndicator />
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#06080f] text-slate-100">
       <WelcomeScreen
@@ -122,6 +280,7 @@ export default function App() {
         onOpenRequestSelector={scrollToServices}
         onOpenAdmin={() => setAdminOpen(true)}
         onOpenContactDesk={() => setShowContactDeskPage(true)}
+        showAdminButton={isOwnerUiEnabled}
       />
 
       <main>
@@ -132,7 +291,10 @@ export default function App() {
         <PortfolioSection />
         <TeamMembersSection />
         <StatisticsSection />
-        <WorkflowAndSecurity />
+        <WorkflowAndSecurity
+          onOpenLegal={openLegalCenter}
+          onSecretAdminTrigger={openOwnerAdminModal}
+        />
       </main>
 
       <SupportRequestModal
@@ -300,7 +462,11 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <AdminDashboardModal open={adminOpen} onClose={() => setAdminOpen(false)} />
+      <AdminDashboardModal
+        open={adminOpen}
+        onClose={() => setAdminOpen(false)}
+        onAuthenticated={handleOwnerAuthenticated}
+      />
 
       <OfflineIndicator />
     </div>

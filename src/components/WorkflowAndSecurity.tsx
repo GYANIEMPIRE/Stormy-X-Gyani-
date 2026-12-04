@@ -1,6 +1,13 @@
 import {ChevronDown} from 'lucide-react';
 import {AnimatePresence, motion} from 'motion/react';
-import {useState} from 'react';
+import {useRef, useState} from 'react';
+
+import type {PolicyId} from './LegalCenterPage.tsx';
+
+interface WorkflowAndSecurityProps {
+  onOpenLegal?: (policy?: PolicyId) => void;
+  onSecretAdminTrigger?: () => void;
+}
 
 interface FaqItem {
   id: string;
@@ -47,8 +54,31 @@ const FAQ_ITEMS: FaqItem[] = [
   },
 ];
 
-export function WorkflowAndSecurity() {
+export function WorkflowAndSecurity({onOpenLegal, onSecretAdminTrigger}: WorkflowAndSecurityProps) {
   const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0].id);
+  const tapStateRef = useRef<{count: number; resetTimer: number | null}>({
+    count: 0,
+    resetTimer: null,
+  });
+
+  const handleCopyrightTap = () => {
+    if (!onSecretAdminTrigger) return;
+    const state = tapStateRef.current;
+    state.count += 1;
+    if (state.resetTimer !== null) {
+      window.clearTimeout(state.resetTimer);
+    }
+    if (state.count >= 5) {
+      state.count = 0;
+      state.resetTimer = null;
+      onSecretAdminTrigger();
+      return;
+    }
+    state.resetTimer = window.setTimeout(() => {
+      state.count = 0;
+      state.resetTimer = null;
+    }, 2500);
+  };
 
   const toggleItem = (id: string) => {
     setOpenId((prev) => (prev === id ? null : id));
@@ -365,12 +395,29 @@ export function WorkflowAndSecurity() {
             </a>
           </div>
 
-          <p className="mt-6 text-xs font-medium tracking-wide text-slate-300 sm:text-sm">
+          <p
+            onClick={handleCopyrightTap}
+            className="mt-6 select-none text-xs font-medium tracking-wide text-slate-300 sm:text-sm"
+          >
             © 2022-2026 TEAM TORNADO | TECHNOLOGIES.
           </p>
           <p className="mt-1.5 text-xs text-slate-400">
             All Rights Reserved.
           </p>
+          <div className="mt-4">
+            <a
+              href="#legal/terms"
+              onClick={(e) => {
+                if (onOpenLegal) {
+                  e.preventDefault();
+                  onOpenLegal('terms');
+                }
+              }}
+              className="text-[11px] font-medium tracking-wide text-slate-400 hover:text-blue-400 underline underline-offset-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+            >
+              terms of service - policy
+            </a>
+          </div>
         </div>
       </footer>
     </>
