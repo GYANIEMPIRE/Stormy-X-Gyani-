@@ -2,6 +2,7 @@ import {ArrowUpRight, Phone, X} from 'lucide-react';
 import {AnimatePresence, motion} from 'motion/react';
 import {useEffect, useState} from 'react';
 import {AdminDashboardModal} from './components/AdminDashboardModal.tsx';
+import {FloatingTelegramButton} from './components/FloatingTelegramButton.tsx';
 import {HeroSection} from './components/HeroSection.tsx';
 import {LegalCenterPage, type PolicyId} from './components/LegalCenterPage.tsx';
 import {LiveChatBotSection} from './components/LiveChatBotSection.tsx';
@@ -467,6 +468,8 @@ export default function App() {
         onClose={() => setAdminOpen(false)}
         onAuthenticated={handleOwnerAuthenticated}
       />
+
+      <FloatingTelegramButton />
 
       <OfflineIndicator />
     </div>
