@@ -6175,10 +6175,15 @@ async function startServer() {
             next();
             return;
           }
-          const patchedCode = transformed.code.replace(
-            'transport.connect(createHMRHandler(handleMessage));',
-            '/* HMR disabled: WebSocket connection skipped */'
-          );
+          const patchedCode = transformed.code
+            .replace(
+              'transport.connect(createHMRHandler(handleMessage));',
+              '/* HMR disabled: WebSocket connection skipped */'
+            )
+            .replace(
+              'else throw new SendBeforeConnectError("send was called before connect");',
+              'else return;'
+            );
           res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
           res.send(patchedCode);
         } catch {
