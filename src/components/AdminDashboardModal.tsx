@@ -18,7 +18,7 @@ import {
   type RequestStatus,
   type SupportRequestRecord,
 } from '../types/requests.ts';
-import {parseApiJson, resolveApiUrl} from '../utils/api.ts';
+import {apiFetch, getFriendlyNetworkError, parseApiJson} from '../utils/api.ts';
 
 interface AdminDashboardModalProps {
   open: boolean;
@@ -91,7 +91,7 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    fetch(resolveApiUrl('/api/admin/status'))
+    apiFetch('/api/admin/status')
       .then((res) => parseApiJson<AdminAuthStatus & {ok?: boolean; message?: string}>(res))
       .then(({data}) => {
         if (!cancelled) {
@@ -116,7 +116,7 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
         if (statusFilter !== 'all') params.set('status', statusFilter);
         if (searchQuery.trim()) params.set('q', searchQuery.trim());
 
-        const res = await fetch(resolveApiUrl(`/api/admin/requests?${params.toString()}`), {
+        const res = await apiFetch(`/api/admin/requests?${params.toString()}`, {
           headers: {Authorization: `Bearer ${activeToken}`},
         });
         const {data, diagnosticMessage} = await parseApiJson<{
@@ -135,8 +135,8 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
           return;
         }
         setRequests(data.requests);
-      } catch {
-        setRequestsError('Network error while loading requests.');
+      } catch (err) {
+        setRequestsError(getFriendlyNetworkError(err, 'Network error while loading requests.'));
       } finally {
         setLoadingRequests(false);
       }
@@ -146,7 +146,7 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
 
   const fetchTelegramStatus = useCallback(async (activeToken: string) => {
     try {
-      const res = await fetch(resolveApiUrl('/api/admin/telegram-status'), {
+      const res = await apiFetch('/api/admin/telegram-status', {
         headers: {Authorization: `Bearer ${activeToken}`},
       });
       const {data} = await parseApiJson<{
@@ -182,7 +182,7 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
 
     setAuthLoading(true);
     try {
-      const res = await fetch(resolveApiUrl('/api/admin/bootstrap'), {
+      const res = await apiFetch('/api/admin/bootstrap', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({passcode: passcode.trim()}),
@@ -201,8 +201,8 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
       setConfirmPasscode('');
       setAuthStatus({configured: true, requiresBootstrap: false});
       onAuthenticated?.();
-    } catch {
-      setAuthError('Network error during setup.');
+    } catch (err) {
+      setAuthError(getFriendlyNetworkError(err, 'Network error during setup. Please try again.'));
     } finally {
       setAuthLoading(false);
     }
@@ -218,7 +218,7 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
 
     setAuthLoading(true);
     try {
-      const res = await fetch(resolveApiUrl('/api/admin/login'), {
+      const res = await apiFetch('/api/admin/login', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({passcode: passcode.trim()}),
@@ -235,8 +235,10 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
       setToken(data.token);
       setPasscode('');
       onAuthenticated?.();
-    } catch {
-      setAuthError('Network error while signing in.');
+    } catch (err) {
+      setAuthError(
+        getFriendlyNetworkError(err, 'Network error while signing in. Please try again.')
+      );
     } finally {
       setAuthLoading(false);
     }
@@ -246,17 +248,14 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
     if (!token) return;
     setUpdatingStatusId(requestId);
     try {
-      const res = await fetch(
-        resolveApiUrl(`/api/admin/requests/${encodeURIComponent(requestId)}/status`),
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({status: nextStatus}),
-        }
-      );
+      const res = await apiFetch(`/api/admin/requests/${encodeURIComponent(requestId)}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({status: nextStatus}),
+      });
       const {data} = await parseApiJson<{
         ok?: boolean;
         request?: SupportRequestRecord;
@@ -294,8 +293,8 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
     setSendingPrice(true);
     setActionFeedback(null);
     try {
-      const res = await fetch(
-        resolveApiUrl(`/api/admin/requests/${encodeURIComponent(selectedRequest.requestId)}/send-price`),
+      const res = await apiFetch(
+        `/api/admin/requests/${encodeURIComponent(selectedRequest.requestId)}/send-price`,
         {
           method: 'POST',
           headers: {
@@ -329,8 +328,11 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
         ok: true,
         message: 'Price quotation sent to user with YES, PROCEED / NO, CANCEL buttons.',
       });
-    } catch {
-      setActionFeedback({ok: false, message: 'Network error while sending price quotation.'});
+    } catch (err) {
+      setActionFeedback({
+        ok: false,
+        message: getFriendlyNetworkError(err, 'Network error while sending price quotation.'),
+      });
     } finally {
       setSendingPrice(false);
     }
@@ -347,8 +349,8 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
     setSendingReply(true);
     setActionFeedback(null);
     try {
-      const res = await fetch(
-        resolveApiUrl(`/api/admin/requests/${encodeURIComponent(selectedRequest.requestId)}/reply`),
+      const res = await apiFetch(
+        `/api/admin/requests/${encodeURIComponent(selectedRequest.requestId)}/reply`,
         {
           method: 'POST',
           headers: {
@@ -375,8 +377,11 @@ export function AdminDashboardModal({open, onClose, onAuthenticated}: AdminDashb
       syncUpdatedRecord(data.request);
       setReplyMessage('');
       setActionFeedback({ok: true, message: 'Message delivered to user in Telegram.'});
-    } catch {
-      setActionFeedback({ok: false, message: 'Network error while sending reply.'});
+    } catch (err) {
+      setActionFeedback({
+        ok: false,
+        message: getFriendlyNetworkError(err, 'Network error while sending reply.'),
+      });
     } finally {
       setSendingReply(false);
     }

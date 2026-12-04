@@ -29,7 +29,7 @@ import {
   saveTrackedRequestForNotification,
   syncStoredRequestsPushSubscriptions,
 } from '../utils/notifications.ts';
-import {parseApiJson, resolveApiUrl} from '../utils/api.ts';
+import {apiFetch, getFriendlyNetworkError, parseApiJson} from '../utils/api.ts';
 
 export interface DispatchedReceipt {
   requestId: string;
@@ -253,7 +253,7 @@ function SupportRequestForm({category, onClose, onDone}: RequestFormProps) {
 
     setSubmitting(true);
     try {
-      const response = await fetch(resolveApiUrl('/api/requests'), {
+      const response = await apiFetch('/api/requests', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
@@ -306,9 +306,12 @@ function SupportRequestForm({category, onClose, onDone}: RequestFormProps) {
           refreshNotificationStatus();
         }
       );
-    } catch {
+    } catch (err) {
       setErrorMessage(
-        'Network error while reaching the Team Tornado server. Please check your connection and try again.'
+        getFriendlyNetworkError(
+          err,
+          'Network error while reaching the Team Tornado server. Please check your connection and try again.'
+        )
       );
     } finally {
       setSubmitting(false);
