@@ -1,11 +1,27 @@
-const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const ENV_API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const SUPABASE_EDGE_PUBLIC_ENDPOINT =
+  'https://kfydweszjbjtpnbcngjb.supabase.co/functions/v1/api-';
+
+function getApiBaseUrl(): string {
+  if (ENV_API_BASE) {
+    return ENV_API_BASE;
+  }
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname.toLowerCase();
+    if (host.endsWith('.workers.dev') || host.endsWith('.pages.dev')) {
+      return SUPABASE_EDGE_PUBLIC_ENDPOINT;
+    }
+  }
+  return '';
+}
 
 export function resolveApiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) {
     return path;
   }
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  return RAW_API_BASE ? `${RAW_API_BASE}${normalizedPath}` : normalizedPath;
+  const baseUrl = getApiBaseUrl();
+  return baseUrl ? `${baseUrl}${normalizedPath}` : normalizedPath;
 }
 
 export async function parseApiJson<T extends {ok?: boolean; message?: string}>(
