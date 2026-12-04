@@ -19,6 +19,23 @@ import {
   type SupportRequestRecord,
   type TargetType,
 } from './src/types/requests.ts';
+import {
+  checkSupabaseHealth,
+  resolveSupabaseConfig,
+  supabaseMarkClearedKeyboard,
+  supabaseReadAppConfig,
+  supabaseReadBotAdmins,
+  supabaseReadBotUsers,
+  supabaseReadClearedKeyboards,
+  supabaseReadPushSubscriptions,
+  supabaseReadRequests,
+  supabaseWriteAppConfig,
+  supabaseWriteBotAdmins,
+  supabaseWriteBotUsers,
+  supabaseWritePushSubscriptions,
+  supabaseWriteRequests,
+  type SupabaseDiagnostics,
+} from './src/lib/supabaseStore.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -73,7 +90,7 @@ async function ensureDataDir(): Promise<void> {
   await fs.mkdir(DATA_DIR, {recursive: true});
 }
 
-async function readRequestsStore(): Promise<SupportRequestRecord[]> {
+async function readLocalRequestsFile(): Promise<SupportRequestRecord[]> {
   try {
     const raw = await fs.readFile(REQUESTS_FILE, 'utf8');
     const parsed = JSON.parse(raw);
@@ -86,7 +103,27 @@ async function readRequestsStore(): Promise<SupportRequestRecord[]> {
   }
 }
 
+async function readRequestsStore(): Promise<SupportRequestRecord[]> {
+  if (resolveSupabaseConfig()) {
+    const remote = await supabaseReadRequests();
+    if (remote !== null) {
+      if (remote.length === 0) {
+        const local = await readLocalRequestsFile().catch(() => []);
+        if (local.length > 0) {
+          await supabaseWriteRequests(local);
+          return local;
+        }
+      }
+      return remote;
+    }
+  }
+  return readLocalRequestsFile();
+}
+
 async function writeRequestsStore(records: SupportRequestRecord[]): Promise<void> {
+  if (resolveSupabaseConfig()) {
+    await supabaseWriteRequests(records);
+  }
   await ensureDataDir();
   const tmpFile = `${REQUESTS_FILE}.tmp`;
   await fs.writeFile(tmpFile, JSON.stringify(records, null, 2), 'utf8');
@@ -100,7 +137,7 @@ interface BotUserEntry {
   lastSeenAt: string;
 }
 
-async function readBotUsersStore(): Promise<BotUserEntry[]> {
+async function readLocalBotUsersFile(): Promise<BotUserEntry[]> {
   try {
     const raw = await fs.readFile(BOT_USERS_FILE, 'utf8');
     const parsed = JSON.parse(raw);
@@ -113,7 +150,27 @@ async function readBotUsersStore(): Promise<BotUserEntry[]> {
   }
 }
 
+async function readBotUsersStore(): Promise<BotUserEntry[]> {
+  if (resolveSupabaseConfig()) {
+    const remote = await supabaseReadBotUsers();
+    if (remote !== null) {
+      if (remote.length === 0) {
+        const local = await readLocalBotUsersFile().catch(() => []);
+        if (local.length > 0) {
+          await supabaseWriteBotUsers(local);
+          return local;
+        }
+      }
+      return remote;
+    }
+  }
+  return readLocalBotUsersFile();
+}
+
 async function writeBotUsersStore(users: BotUserEntry[]): Promise<void> {
+  if (resolveSupabaseConfig()) {
+    await supabaseWriteBotUsers(users);
+  }
   await ensureDataDir();
   const tmpFile = `${BOT_USERS_FILE}.tmp`;
   await fs.writeFile(tmpFile, JSON.stringify(users, null, 2), 'utf8');
@@ -236,7 +293,7 @@ interface BotAdminEntry {
   addedAt: string;
 }
 
-async function readBotAdminsStore(): Promise<BotAdminEntry[]> {
+async function readLocalBotAdminsFile(): Promise<BotAdminEntry[]> {
   try {
     const raw = await fs.readFile(BOT_ADMINS_FILE, 'utf8');
     const parsed = JSON.parse(raw);
@@ -249,7 +306,27 @@ async function readBotAdminsStore(): Promise<BotAdminEntry[]> {
   }
 }
 
+async function readBotAdminsStore(): Promise<BotAdminEntry[]> {
+  if (resolveSupabaseConfig()) {
+    const remote = await supabaseReadBotAdmins();
+    if (remote !== null) {
+      if (remote.length === 0) {
+        const local = await readLocalBotAdminsFile().catch(() => []);
+        if (local.length > 0) {
+          await supabaseWriteBotAdmins(local);
+          return local;
+        }
+      }
+      return remote;
+    }
+  }
+  return readLocalBotAdminsFile();
+}
+
 async function writeBotAdminsStore(admins: BotAdminEntry[]): Promise<void> {
+  if (resolveSupabaseConfig()) {
+    await supabaseWriteBotAdmins(admins);
+  }
   await ensureDataDir();
   const tmpFile = `${BOT_ADMINS_FILE}.tmp`;
   await fs.writeFile(tmpFile, JSON.stringify(admins, null, 2), 'utf8');
@@ -282,7 +359,7 @@ async function resolveBotAdminStatus(
   return {isBotAdmin, isOwnerAdmin: false};
 }
 
-async function readAdminAuthStore(): Promise<AdminAuthStore | null> {
+async function readLocalAdminAuthFile(): Promise<AdminAuthStore | null> {
   try {
     const raw = await fs.readFile(ADMIN_AUTH_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<AdminAuthStore>;
@@ -298,7 +375,25 @@ async function readAdminAuthStore(): Promise<AdminAuthStore | null> {
   }
 }
 
+async function readAdminAuthStore(): Promise<AdminAuthStore | null> {
+  if (resolveSupabaseConfig()) {
+    const remote = await supabaseReadAppConfig<Partial<AdminAuthStore>>('admin_auth');
+    if (remote && typeof remote.salt === 'string' && typeof remote.hash === 'string') {
+      return remote as AdminAuthStore;
+    }
+    const local = await readLocalAdminAuthFile().catch(() => null);
+    if (local) {
+      await supabaseWriteAppConfig('admin_auth', local);
+      return local;
+    }
+  }
+  return readLocalAdminAuthFile();
+}
+
 async function writeAdminAuthStore(store: AdminAuthStore): Promise<void> {
+  if (resolveSupabaseConfig()) {
+    await supabaseWriteAppConfig('admin_auth', store);
+  }
   await ensureDataDir();
   const tmpFile = `${ADMIN_AUTH_FILE}.tmp`;
   await fs.writeFile(tmpFile, JSON.stringify(store, null, 2), 'utf8');
@@ -317,11 +412,27 @@ function withPushStoreLock<T>(fn: () => Promise<T>): Promise<T> {
 async function ensureVapidKeys(): Promise<VapidKeysStore> {
   if (!vapidInitPromise) {
     vapidInitPromise = (async () => {
+      if (resolveSupabaseConfig()) {
+        const remoteKeys = await supabaseReadAppConfig<Partial<VapidKeysStore>>('vapid_keys');
+        if (
+          remoteKeys &&
+          typeof remoteKeys.publicKey === 'string' &&
+          typeof remoteKeys.privateKey === 'string'
+        ) {
+          const keys = {publicKey: remoteKeys.publicKey, privateKey: remoteKeys.privateKey};
+          webpush.setVapidDetails('mailto:support@teamtornado.org', keys.publicKey, keys.privateKey);
+          return keys;
+        }
+      }
+
       try {
         const raw = await fs.readFile(VAPID_KEYS_FILE, 'utf8');
         const parsed = JSON.parse(raw) as Partial<VapidKeysStore>;
         if (typeof parsed.publicKey === 'string' && typeof parsed.privateKey === 'string') {
           const keys = {publicKey: parsed.publicKey, privateKey: parsed.privateKey};
+          if (resolveSupabaseConfig()) {
+            await supabaseWriteAppConfig('vapid_keys', keys);
+          }
           webpush.setVapidDetails('mailto:support@teamtornado.org', keys.publicKey, keys.privateKey);
           return keys;
         }
@@ -334,6 +445,9 @@ async function ensureVapidKeys(): Promise<VapidKeysStore> {
         publicKey: generated.publicKey,
         privateKey: generated.privateKey,
       };
+      if (resolveSupabaseConfig()) {
+        await supabaseWriteAppConfig('vapid_keys', keys);
+      }
       await ensureDataDir();
       const tmpFile = `${VAPID_KEYS_FILE}.tmp`;
       await fs.writeFile(tmpFile, JSON.stringify(keys, null, 2), 'utf8');
@@ -345,7 +459,7 @@ async function ensureVapidKeys(): Promise<VapidKeysStore> {
   return vapidInitPromise;
 }
 
-async function readPushSubscriptions(): Promise<StoredPushSubscription[]> {
+async function readLocalPushSubscriptionsFile(): Promise<StoredPushSubscription[]> {
   try {
     const raw = await fs.readFile(PUSH_SUBSCRIPTIONS_FILE, 'utf8');
     const parsed = JSON.parse(raw);
@@ -358,7 +472,20 @@ async function readPushSubscriptions(): Promise<StoredPushSubscription[]> {
   }
 }
 
+async function readPushSubscriptions(): Promise<StoredPushSubscription[]> {
+  if (resolveSupabaseConfig()) {
+    const remote = await supabaseReadPushSubscriptions();
+    if (remote !== null) {
+      return remote as StoredPushSubscription[];
+    }
+  }
+  return readLocalPushSubscriptionsFile();
+}
+
 async function writePushSubscriptions(entries: StoredPushSubscription[]): Promise<void> {
+  if (resolveSupabaseConfig()) {
+    await supabaseWritePushSubscriptions(entries);
+  }
   await ensureDataDir();
   const tmpFile = `${PUSH_SUBSCRIPTIONS_FILE}.tmp`;
   await fs.writeFile(tmpFile, JSON.stringify(entries, null, 2), 'utf8');
@@ -1562,6 +1689,12 @@ const KEYBOARD_CLEANED_FILE = path.join(DATA_DIR, 'cleared-keyboards.json');
 const clearedReplyKeyboardChats = new Set<string>();
 
 async function readClearedKeyboardChats(): Promise<string[]> {
+  if (resolveSupabaseConfig()) {
+    const remote = await supabaseReadClearedKeyboards();
+    if (remote !== null) {
+      return remote;
+    }
+  }
   try {
     const raw = await fs.readFile(KEYBOARD_CLEANED_FILE, 'utf8');
     const parsed = JSON.parse(raw);
@@ -1573,9 +1706,16 @@ async function readClearedKeyboardChats(): Promise<string[]> {
 
 async function markKeyboardClearedChat(chatId: string): Promise<void> {
   clearedReplyKeyboardChats.add(chatId);
+  if (resolveSupabaseConfig()) {
+    await supabaseMarkClearedKeyboard(chatId);
+  }
   try {
     await ensureDataDir();
-    const existing = await readClearedKeyboardChats();
+    const raw = await fs.readFile(KEYBOARD_CLEANED_FILE, 'utf8').catch(() => '[]');
+    const parsed = JSON.parse(raw);
+    const existing = Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string')
+      : [];
     if (!existing.includes(chatId)) {
       const next = [...existing, chatId];
       await fs.writeFile(KEYBOARD_CLEANED_FILE, JSON.stringify(next, null, 2), 'utf8');
@@ -5170,9 +5310,32 @@ async function startServer() {
     next();
   });
 
+  function isAllowedCorsOrigin(rawOrigin: string): boolean {
+    try {
+      const parsed = new URL(rawOrigin);
+      return (
+        parsed.protocol === 'https:' ||
+        (parsed.protocol === 'http:' &&
+          (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'))
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  let cachedSupabaseHealth: {expiresAt: number; value: SupabaseDiagnostics} | null = null;
+  async function getCachedSupabaseHealth(): Promise<SupabaseDiagnostics> {
+    if (cachedSupabaseHealth && cachedSupabaseHealth.expiresAt > Date.now()) {
+      return cachedSupabaseHealth.value;
+    }
+    const value = await checkSupabaseHealth();
+    cachedSupabaseHealth = {value, expiresAt: Date.now() + 15_000};
+    return value;
+  }
+
   app.use('/api', (req, res, next) => {
     const requestOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-    if (requestOrigin) {
+    if (requestOrigin && isAllowedCorsOrigin(requestOrigin)) {
       res.setHeader('Access-Control-Allow-Origin', requestOrigin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
@@ -5188,10 +5351,16 @@ async function startServer() {
   app.use(express.json({limit: '4mb'}));
 
   // Health endpoint (non-sensitive)
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', async (_req, res) => {
+    const dbHealth = await getCachedSupabaseHealth();
     res.json({
       ok: true,
       uptimeSec: Math.floor(process.uptime()),
+      database: {
+        provider: dbHealth.configured ? 'supabase' : 'local-json',
+        connected: dbHealth.configured ? dbHealth.connected : true,
+        tablesReady: dbHealth.configured ? dbHealth.tablesReady : true,
+      },
       bots: {
         support: {
           online: botRuntime.support.online,
@@ -5842,12 +6011,24 @@ async function startServer() {
           ? ` Support bot token is ${supportBotUsername} (${supportModeLabel}); set SUPPORT_BOT_TOKEN for @${SUPPORT_BOT_USERNAME} if using a separate bot.`
           : ` Support Bot ${supportBotUsername || `@${SUPPORT_BOT_USERNAME}`} online (${supportModeLabel}).`;
 
+      const dbHealth = await checkSupabaseHealth();
+      const dbNote = dbHealth.configured
+        ? dbHealth.tablesReady
+          ? ' Supabase DB connected.'
+          : ` Supabase note: ${dbHealth.message}`
+        : '';
+
       res.json({
         ok: true,
         configured: true,
         botConnected: true,
         botUsername,
         chatReachable: true,
+        database: {
+          provider: dbHealth.configured ? 'supabase' : 'local-json',
+          connected: dbHealth.configured ? dbHealth.connected : true,
+          tablesReady: dbHealth.configured ? dbHealth.tablesReady : true,
+        },
         bots: {
           admin: {
             online: botRuntime.admin.online || true,
@@ -5860,7 +6041,7 @@ async function startServer() {
             username: supportBotUsername || `@${SUPPORT_BOT_USERNAME}`,
           },
         },
-        message: `Admin Bot ${botUsername} online (${adminModeLabel}) and admin chat reachable.${supportNote}`,
+        message: `Admin Bot ${botUsername} online (${adminModeLabel}) and admin chat reachable.${supportNote}${dbNote}`,
       });
     } catch {
       res.json({

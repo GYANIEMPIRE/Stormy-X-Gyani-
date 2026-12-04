@@ -58,7 +58,19 @@ The Express + Vite server listens on port `3000` (`http://localhost:3000`).
    ```bash
    npm start
    ```
-3. Ensure `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`, and `ADMIN_PASSCODE` are configured in your cloud provider's environment variables/secrets panel before deploying.
+3. Ensure `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`, `ADMIN_PASSCODE`, `SUPABASE_PROJECT_ID` (or `SUPABASE_URL`), and `SUPABASE_SERVICE_ROLE_KEY` are configured in your secrets panel before deploying.
 4. For the Private Admin Dashboard:
    - If `ADMIN_PASSCODE` is set on the server, sign in using that passcode.
    - If `ADMIN_PASSCODE` is not set yet, opening the **Admin** portal prompts for a one-time setup to claim and hash your passcode on the server.
+
+---
+
+## 5. Supabase-Only Backend Setup
+
+1. Open **Supabase Dashboard → SQL Editor → New Query**, paste `supabase/schema.sql`, and run it.
+2. (Optional for serverless `/api/*` on Supabase) Deploy the included Edge Function:
+   ```bash
+   supabase functions deploy api --no-verify-jwt
+   ```
+   Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`, and `ADMIN_PASSCODE` in **Supabase Dashboard → Edge Functions → Secrets**, and set `VITE_API_BASE_URL=https://<project-id>.supabase.co/functions/v1/api` for static frontend builds.
+

@@ -32,7 +32,7 @@ export async function parseApiJson<T extends {ok?: boolean; message?: string}>(
     }
   }
 
-  // Static hosting (e.g. Cloudflare Workers/Pages without API route) returns 405, 404, or HTML index.html
+  // Static hosting without API proxy returns 405, 404, or HTML index.html
   if (
     response.status === 405 ||
     response.status === 404 ||
@@ -43,7 +43,7 @@ export async function parseApiJson<T extends {ok?: boolean; message?: string}>(
     return {
       data: null,
       diagnosticMessage:
-        'Backend API is not connected on this domain. Deploy with wrangler.jsonc (Worker) and set TELEGRAM_BOT_TOKEN + TELEGRAM_ADMIN_CHAT_ID (or BACKEND_URL / VITE_API_BASE_URL).',
+        'Backend API is not connected on this domain. Configure VITE_API_BASE_URL to your Supabase Edge Function URL (https://<project-id>.supabase.co/functions/v1/api) or run with server.ts.',
     };
   }
 
