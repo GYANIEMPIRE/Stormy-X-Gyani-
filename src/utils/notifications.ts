@@ -2,7 +2,9 @@ import type {RequestCategory, TargetType} from '../types/requests.ts';
 import {apiFetch} from './api.ts';
 
 export const PORTAL_NOTIFICATION_TITLE = 'Team Tornado';
-export const PORTAL_NOTIFICATION_ICON = '/assets/aistudio/IMG_20261128_022038_147_f8f5f559.jpg';
+export const PORTAL_NOTIFICATION_ICON = '/pwa-192x192.png';
+export const PORTAL_PAYMENT_CONFIRMED_MESSAGE =
+  'Your request appeal has been successfully received. Our Team Tornado will review & Action';
 
 const TRACKED_REQUESTS_KEY = 'tt_tracked_requests_v1';
 const NOTIFIED_PREFIX = 'tt_notified_v1_';
@@ -14,15 +16,8 @@ export interface NotificationDetailsPayload {
   targetType: TargetType;
 }
 
-export function formatPortalNotificationBody(details: NotificationDetailsPayload): string {
-  const typeLabel = details.requestType === 'removal' ? 'Removal' : 'Recovery';
-  return [
-    'Your Request Successfully!',
-    `Name: ${details.fullName}`,
-    `Request ID: #${details.requestId}`,
-    `Received Our Team Tornado — processing your ${typeLabel} (${details.targetType}) case right away.`,
-    'Thank you, bye take care!',
-  ].join('\n');
+export function formatPortalNotificationBody(_details?: NotificationDetailsPayload): string {
+  return PORTAL_PAYMENT_CONFIRMED_MESSAGE;
 }
 
 export function getTrackedRequestsForNotification(): NotificationDetailsPayload[] {
@@ -191,11 +186,22 @@ export async function subscribeDeviceForRequestPush(requestId: string): Promise<
       return false;
     }
 
+    const expectedServerKey = urlBase64ToUint8Array(keyData.publicKey);
     let subscription = await registration.pushManager.getSubscription();
+    if (subscription?.options?.applicationServerKey) {
+      const currentBytes = new Uint8Array(subscription.options.applicationServerKey);
+      const mismatch =
+        currentBytes.length !== expectedServerKey.length ||
+        currentBytes.some((b, idx) => b !== expectedServerKey[idx]);
+      if (mismatch) {
+        await subscription.unsubscribe().catch(() => false);
+        subscription = null;
+      }
+    }
     if (!subscription) {
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+        applicationServerKey: expectedServerKey,
       });
     }
 

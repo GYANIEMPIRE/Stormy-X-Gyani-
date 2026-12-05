@@ -87,10 +87,10 @@ sw.addEventListener('activate', (event) => {
 sw.addEventListener('push', (event) => {
   let title = 'Team Tornado';
   let body =
-    'Your Request Successfully Submitted!\nReceived by Team Tornado — processing your case right away.\nThank you, bye take care!';
+    'Your request appeal has been successfully received. Our Team Tornado will review & Action';
   let url = sw.location.origin;
   let requestId = '';
-  let icon = '/assets/aistudio/IMG_20261128_022038_147_f8f5f559.jpg';
+  let icon = '/pwa-192x192.png';
 
   if (event.data) {
     try {

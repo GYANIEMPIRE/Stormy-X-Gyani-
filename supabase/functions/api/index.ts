@@ -110,6 +110,28 @@ interface BotAdminEntry {
   addedAt: string;
 }
 
+interface WebPushSubscriptionData {
+  endpoint: string;
+  expirationTime?: number | null;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+}
+
+interface StoredPushSubscription {
+  id: string;
+  requestId: string;
+  siteUrl: string;
+  subscription: WebPushSubscriptionData;
+  createdAt: string;
+}
+
+interface VapidKeysStore {
+  publicKey: string;
+  privateKey: string;
+}
+
 interface TelegramUser {
   id: number;
   first_name?: string;
@@ -1078,6 +1100,372 @@ async function writeAppConfigValue<T = unknown>(key: string, value: T): Promise<
     extraHeaders: {Prefer: 'resolution=merge-duplicates,return=minimal'},
     body: JSON.stringify([{key, value, updated_at: new Date().toISOString()}]),
   }).catch(() => {});
+}
+
+// Web Push (VAPID ES256 + RFC 8291 aes128gcm) Helpers
+
+let cachedEdgeVapidKeys: VapidKeysStore | null = null;
+
+function toExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+function concatUint8Arrays(...arrays: Uint8Array[]): Uint8Array {
+  const total = arrays.reduce((sum, arr) => sum + arr.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const arr of arrays) {
+    out.set(arr, offset);
+    offset += arr.length;
+  }
+  return out;
+}
+
+function padFixed32Bytes(bytes: Uint8Array): Uint8Array {
+  if (bytes.length === 32) return bytes;
+  const out = new Uint8Array(32);
+  if (bytes.length > 32) {
+    out.set(bytes.slice(bytes.length - 32), 0);
+  } else {
+    out.set(bytes, 32 - bytes.length);
+  }
+  return out;
+}
+
+function isSafePushEndpoint(rawEndpoint: string): boolean {
+  try {
+    const parsed = new URL(rawEndpoint);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+      return false;
+    }
+    if (
+      host === '::1' ||
+      host === '0.0.0.0' ||
+      host.startsWith('127.') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureEdgeVapidKeys(): Promise<VapidKeysStore> {
+  if (cachedEdgeVapidKeys) {
+    return cachedEdgeVapidKeys;
+  }
+  const existing = await readAppConfigValue<Partial<VapidKeysStore>>('vapid_keys');
+  if (
+    existing &&
+    typeof existing.publicKey === 'string' &&
+    existing.publicKey.length > 40 &&
+    typeof existing.privateKey === 'string' &&
+    existing.privateKey.length > 20
+  ) {
+    cachedEdgeVapidKeys = {
+      publicKey: existing.publicKey,
+      privateKey: existing.privateKey,
+    };
+    return cachedEdgeVapidKeys;
+  }
+
+  const generated = await crypto.subtle.generateKey(
+    {name: 'ECDSA', namedCurve: 'P-256'},
+    true,
+    ['sign', 'verify']
+  );
+  const jwk = await crypto.subtle.exportKey('jwk', generated.privateKey);
+  const xBytes = padFixed32Bytes(fromBase64Url(jwk.x || ''));
+  const yBytes = padFixed32Bytes(fromBase64Url(jwk.y || ''));
+  const dBytes = padFixed32Bytes(fromBase64Url(jwk.d || ''));
+
+  const uncompressedPub = new Uint8Array(65);
+  uncompressedPub[0] = 0x04;
+  uncompressedPub.set(xBytes, 1);
+  uncompressedPub.set(yBytes, 33);
+
+  const keys: VapidKeysStore = {
+    publicKey: toBase64Url(uncompressedPub),
+    privateKey: toBase64Url(dBytes),
+  };
+  await writeAppConfigValue('vapid_keys', keys);
+  cachedEdgeVapidKeys = keys;
+  return keys;
+}
+
+async function importVapidPrivateKey(keys: VapidKeysStore): Promise<CryptoKey> {
+  const pubBytes = fromBase64Url(keys.publicKey);
+  if (pubBytes.length !== 65 || pubBytes[0] !== 0x04) {
+    throw new Error('Invalid VAPID public key format.');
+  }
+  const x = toBase64Url(pubBytes.slice(1, 33));
+  const y = toBase64Url(pubBytes.slice(33, 65));
+  const d = toBase64Url(padFixed32Bytes(fromBase64Url(keys.privateKey)));
+  return crypto.subtle.importKey(
+    'jwk',
+    {kty: 'EC', crv: 'P-256', x, y, d, ext: true},
+    {name: 'ECDSA', namedCurve: 'P-256'},
+    false,
+    ['sign']
+  );
+}
+
+async function createVapidAuthorizationHeader(
+  endpointOrigin: string,
+  keys: VapidKeysStore,
+  signingKey: CryptoKey
+): Promise<string> {
+  const enc = new TextEncoder();
+  const headerB64 = toBase64Url(enc.encode(JSON.stringify({typ: 'JWT', alg: 'ES256'})));
+  const exp = Math.floor(Date.now() / 1000) + 12 * 3600;
+  const payloadB64 = toBase64Url(
+    enc.encode(
+      JSON.stringify({
+        aud: endpointOrigin,
+        exp,
+        sub: 'mailto:support@teamtornado.org',
+      })
+    )
+  );
+  const signingInput = `${headerB64}.${payloadB64}`;
+  const sigBuf = await crypto.subtle.sign(
+    {name: 'ECDSA', hash: 'SHA-256'},
+    signingKey,
+    toExactArrayBuffer(enc.encode(signingInput))
+  );
+  const sigB64 = toBase64Url(new Uint8Array(sigBuf));
+  return `vapid t=${signingInput}.${sigB64}, k=${keys.publicKey}`;
+}
+
+async function encryptWebPushPayload(
+  plaintextBytes: Uint8Array,
+  uaPublicKeyB64: string,
+  authSecretB64: string
+): Promise<Uint8Array> {
+  const uaPublicRaw = fromBase64Url(uaPublicKeyB64);
+  const authSecret = fromBase64Url(authSecretB64);
+  if (uaPublicRaw.length !== 65 || uaPublicRaw[0] !== 0x04 || authSecret.length !== 16) {
+    throw new Error('Invalid client Web Push encryption keys.');
+  }
+
+  const asKeyPair = await crypto.subtle.generateKey(
+    {name: 'ECDH', namedCurve: 'P-256'},
+    true,
+    ['deriveBits']
+  );
+  const asPublicRaw = new Uint8Array(await crypto.subtle.exportKey('raw', asKeyPair.publicKey));
+  const uaPubKey = await crypto.subtle.importKey(
+    'raw',
+    toExactArrayBuffer(uaPublicRaw),
+    {name: 'ECDH', namedCurve: 'P-256'},
+    false,
+    []
+  );
+  const sharedSecret = new Uint8Array(
+    await crypto.subtle.deriveBits({name: 'ECDH', public: uaPubKey}, asKeyPair.privateKey, 256)
+  );
+
+  const enc = new TextEncoder();
+  const webPushInfo = concatUint8Arrays(enc.encode('WebPush: info\0'), uaPublicRaw, asPublicRaw);
+  const sharedPrk = await crypto.subtle.importKey(
+    'raw',
+    toExactArrayBuffer(sharedSecret),
+    'HKDF',
+    false,
+    ['deriveBits']
+  );
+  const ikm = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: toExactArrayBuffer(authSecret),
+        info: toExactArrayBuffer(webPushInfo),
+      },
+      sharedPrk,
+      256
+    )
+  );
+
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const ikmKey = await crypto.subtle.importKey('raw', toExactArrayBuffer(ikm), 'HKDF', false, [
+    'deriveBits',
+  ]);
+  const cekBits = await crypto.subtle.deriveBits(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: toExactArrayBuffer(salt),
+      info: toExactArrayBuffer(enc.encode('Content-Encoding: aes128gcm\0')),
+    },
+    ikmKey,
+    128
+  );
+  const nonceBits = await crypto.subtle.deriveBits(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: toExactArrayBuffer(salt),
+      info: toExactArrayBuffer(enc.encode('Content-Encoding: nonce\0')),
+    },
+    ikmKey,
+    96
+  );
+
+  const aesKey = await crypto.subtle.importKey('raw', cekBits, {name: 'AES-GCM'}, false, ['encrypt']);
+  const paddedRecord = concatUint8Arrays(plaintextBytes, new Uint8Array([0x02]));
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      {name: 'AES-GCM', iv: nonceBits},
+      aesKey,
+      toExactArrayBuffer(paddedRecord)
+    )
+  );
+
+  const recordSizeHeader = new Uint8Array([0x00, 0x00, 0x10, 0x00]); // 4096 bytes
+  const idLenHeader = new Uint8Array([asPublicRaw.length]);
+  return concatUint8Arrays(salt, recordSizeHeader, idLenHeader, asPublicRaw, ciphertext);
+}
+
+async function readPushSubscriptionsByRequestId(requestId: string): Promise<StoredPushSubscription[]> {
+  const res = await supabaseFetch(
+    'push_subscriptions',
+    new URLSearchParams({
+      select: '*',
+      request_id: `eq.${requestId}`,
+      order: 'created_at.desc',
+      limit: '50',
+    }),
+    {method: 'GET'}
+  );
+  if (!res || !res.ok) return [];
+  const rows = (await res.json().catch(() => [])) as Array<{
+    id: string;
+    request_id: string;
+    site_url: string;
+    subscription: WebPushSubscriptionData;
+    created_at: string;
+  }>;
+  if (!Array.isArray(rows)) return [];
+  return rows.map((row) => ({
+    id: row.id,
+    requestId: row.request_id,
+    siteUrl: row.site_url,
+    subscription: row.subscription,
+    createdAt: row.created_at,
+  }));
+}
+
+async function saveEdgePushSubscription(entry: StoredPushSubscription): Promise<boolean> {
+  const existing = await readPushSubscriptionsByRequestId(entry.requestId);
+  const duplicateIds = existing
+    .filter((item) => item.subscription?.endpoint === entry.subscription.endpoint)
+    .map((item) => item.id);
+  if (duplicateIds.length > 0) {
+    await supabaseFetch(
+      'push_subscriptions',
+      new URLSearchParams({id: `in.(${duplicateIds.join(',')})`}),
+      {method: 'DELETE'}
+    ).catch(() => {});
+  }
+
+  const res = await supabaseFetch(
+    'push_subscriptions',
+    new URLSearchParams({on_conflict: 'id'}),
+    {
+      method: 'POST',
+      extraHeaders: {Prefer: 'resolution=merge-duplicates,return=minimal'},
+      body: JSON.stringify([
+        {
+          id: entry.id,
+          request_id: entry.requestId,
+          site_url: entry.siteUrl,
+          subscription: entry.subscription,
+          created_at: entry.createdAt,
+        },
+      ]),
+    }
+  );
+  return Boolean(res && res.ok);
+}
+
+async function sendEdgeWebPushForRequest(
+  record: SupportRequestRecord,
+  variant: 'payment_done' | 'order_complete' = 'payment_done'
+): Promise<void> {
+  try {
+    const targets = await readPushSubscriptionsByRequestId(record.requestId);
+    if (targets.length === 0) return;
+
+    const keys = await ensureEdgeVapidKeys();
+    const signingKey = await importVapidPrivateKey(keys);
+    const body =
+      variant === 'order_complete'
+        ? `Successfully Complete ✅ — Your order #${record.requestId} is now complete!`
+        : 'Your request appeal has been successfully received. Our Team Tornado will review & Action';
+
+    const staleIds: string[] = [];
+    await Promise.allSettled(
+      targets.map(async (entry) => {
+        const endpoint = entry.subscription?.endpoint || '';
+        const p256dh = entry.subscription?.keys?.p256dh || '';
+        const auth = entry.subscription?.keys?.auth || '';
+        if (!isSafePushEndpoint(endpoint) || !p256dh || !auth) return;
+
+        const cleanSiteUrl =
+          entry.siteUrl && entry.siteUrl.startsWith('http')
+            ? entry.siteUrl.replace(/\/+$/, '')
+            : DEFAULT_PUBLIC_SITE_URL;
+        const payloadBytes = new TextEncoder().encode(
+          JSON.stringify({
+            title: 'Team Tornado',
+            body,
+            icon: `${cleanSiteUrl}/pwa-192x192.png`,
+            url: entry.siteUrl && entry.siteUrl.startsWith('http') ? entry.siteUrl : DEFAULT_PUBLIC_SITE_URL,
+            requestId:
+              variant === 'order_complete' ? `${record.requestId}-complete` : record.requestId,
+          })
+        );
+
+        const encryptedBody = await encryptWebPushPayload(payloadBytes, p256dh, auth);
+        const endpointOrigin = new URL(endpoint).origin;
+        const authorization = await createVapidAuthorizationHeader(endpointOrigin, keys, signingKey);
+
+        const pushRes = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'Content-Encoding': 'aes128gcm',
+            TTL: '86400',
+            Urgency: 'high',
+            Authorization: authorization,
+          },
+          body: toExactArrayBuffer(encryptedBody),
+        });
+
+        if (pushRes.status === 404 || pushRes.status === 410) {
+          staleIds.push(entry.id);
+        }
+      })
+    );
+
+    if (staleIds.length > 0) {
+      await supabaseFetch(
+        'push_subscriptions',
+        new URLSearchParams({id: `in.(${staleIds.join(',')})`}),
+        {method: 'DELETE'}
+      ).catch(() => {});
+    }
+  } catch (err) {
+    console.error('Edge Web Push send error:', err);
+  }
 }
 
 // Bot Admin & User Management Helpers
@@ -3508,7 +3896,7 @@ async function processTelegramUpdate(
         ? 'Confirmed'
         : targetRecord.status;
 
-    await upsertSupabaseRequest({
+    const confirmedRecord: SupportRequestRecord = {
       ...targetRecord,
       status: nextStatus,
       paymentConfirmedAt: targetRecord.paymentConfirmedAt || new Date().toISOString(),
@@ -3518,13 +3906,16 @@ async function processTelegramUpdate(
         'Payment confirmed via /Done command.',
         'admin_payment_done'
       ),
-    });
+    };
+
+    await upsertSupabaseRequest(confirmedRecord);
 
     await sendTelegramMessage(
       replyBotToken,
       chatId,
       `✅ Payment confirmation delivered to user for <code>#${escapeTelegramHtml(targetRecord.requestId)}</code>.\n⏳ Order is now <b>Processing</b>.`
     );
+    await sendEdgeWebPushForRequest(confirmedRecord, 'payment_done');
     return;
   }
 
@@ -3755,7 +4146,7 @@ async function processTelegramUpdate(
       return;
     }
 
-    await upsertSupabaseRequest({
+    const completedRecord: SupportRequestRecord = {
       ...targetRecord,
       status: 'Resolved',
       conversation: appendConversationEntry(
@@ -3764,13 +4155,16 @@ async function processTelegramUpdate(
         'Order completed via /Complete command (Successfully Complete ✅).',
         'admin_deal_complete'
       ),
-    });
+    };
+
+    await upsertSupabaseRequest(completedRecord);
 
     await sendTelegramMessage(
       replyBotToken,
       chatId,
       `<b>Successfully Complete ✅</b> sent to user for <code>#${escapeTelegramHtml(targetRecord.requestId)}</code>.\n🎉 Order Complete!`
     );
+    await sendEdgeWebPushForRequest(completedRecord, 'order_complete');
     return;
   }
 
@@ -4369,6 +4763,71 @@ Deno.serve(async (request: Request): Promise<Response> => {
       200,
       origin
     );
+  }
+
+  if (pathname === '/api/push/vapid-public-key' && request.method === 'GET') {
+    try {
+      const keys = await ensureEdgeVapidKeys();
+      return jsonResponse({ok: true, publicKey: keys.publicKey}, 200, origin);
+    } catch {
+      return jsonResponse({ok: false, message: 'Failed to initialize Web Push keys.'}, 500, origin);
+    }
+  }
+
+  if (pathname === '/api/push/subscribe' && request.method === 'POST') {
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object') {
+      return jsonResponse({ok: false, message: 'Invalid subscription payload.'}, 400, origin);
+    }
+
+    const requestId = sanitizeText(body.requestId, 40).toUpperCase().replace(/^#/, '');
+    if (!isValidRequestId(requestId)) {
+      return jsonResponse({ok: false, message: 'Invalid Request ID.'}, 400, origin);
+    }
+
+    const rawSub = body.subscription as Record<string, unknown> | undefined;
+    const rawKeys = rawSub?.keys as Record<string, unknown> | undefined;
+    const endpoint = typeof rawSub?.endpoint === 'string' ? rawSub.endpoint.trim() : '';
+    const p256dh = typeof rawKeys?.p256dh === 'string' ? rawKeys.p256dh.trim() : '';
+    const auth = typeof rawKeys?.auth === 'string' ? rawKeys.auth.trim() : '';
+
+    if (!isSafePushEndpoint(endpoint) || !p256dh || !auth) {
+      return jsonResponse({ok: false, message: 'Invalid Web Push subscription object.'}, 400, origin);
+    }
+
+    const rawSiteUrl =
+      (typeof body.siteUrl === 'string' && body.siteUrl.trim()) ||
+      (typeof origin === 'string' && origin.trim()) ||
+      DEFAULT_PUBLIC_SITE_URL;
+    let safeSiteUrl = DEFAULT_PUBLIC_SITE_URL;
+    try {
+      const parsedUrl = new URL(rawSiteUrl);
+      if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
+        safeSiteUrl = parsedUrl.origin;
+      }
+    } catch {
+      safeSiteUrl = DEFAULT_PUBLIC_SITE_URL;
+    }
+
+    const saved = await saveEdgePushSubscription({
+      id: randomHex(6),
+      requestId,
+      siteUrl: safeSiteUrl,
+      subscription: {
+        endpoint,
+        expirationTime:
+          typeof rawSub?.expirationTime === 'number' || rawSub?.expirationTime === null
+            ? rawSub.expirationTime
+            : undefined,
+        keys: {p256dh, auth},
+      },
+      createdAt: new Date().toISOString(),
+    });
+
+    if (!saved) {
+      return jsonResponse({ok: false, message: 'Failed to store push subscription.'}, 500, origin);
+    }
+    return jsonResponse({ok: true}, 200, origin);
   }
 
   if (pathname === '/api/requests/confirmed-status' && request.method === 'GET') {

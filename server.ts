@@ -492,34 +492,39 @@ async function writePushSubscriptions(entries: StoredPushSubscription[]): Promis
   await fs.rename(tmpFile, PUSH_SUBSCRIPTIONS_FILE);
 }
 
-async function sendWebPushForRequest(record: SupportRequestRecord): Promise<void> {
+async function sendWebPushForRequest(
+  record: SupportRequestRecord,
+  variant: 'payment_done' | 'order_complete' = 'payment_done'
+): Promise<void> {
   try {
     await ensureVapidKeys();
     const subscriptions = await readPushSubscriptions();
     const targets = subscriptions.filter((sub) => sub.requestId === record.requestId);
     if (targets.length === 0) return;
 
-    const typeLabel = formatTypeLabel(record.requestType);
-    const body = [
-      'Your Request Successfully!',
-      `Name: ${record.fullName}`,
-      `Request ID: #${record.requestId}`,
-      `Received Our Team Tornado — processing your ${typeLabel} (${record.targetType}) case right away.`,
-      'Thank you, bye take care!',
-    ].join('\n');
+    const body =
+      variant === 'order_complete'
+        ? `Successfully Complete ✅ — Your order #${record.requestId} is now complete!`
+        : 'Your request appeal has been successfully received. Our Team Tornado will review & Action';
 
     const staleEndpoints = new Set<string>();
     await Promise.all(
       targets.map(async (entry) => {
+        const cleanSiteUrl =
+          entry.siteUrl && entry.siteUrl.startsWith('http')
+            ? entry.siteUrl.replace(/\/+$/, '')
+            : '';
+        const iconUrl = cleanSiteUrl ? `${cleanSiteUrl}/pwa-192x192.png` : '/pwa-192x192.png';
         try {
           await webpush.sendNotification(
             entry.subscription,
             JSON.stringify({
               title: 'Team Tornado',
               body,
-              icon: '/assets/aistudio/IMG_20261128_022038_147_f8f5f559.jpg',
+              icon: iconUrl,
               url: entry.siteUrl || '/',
-              requestId: record.requestId,
+              requestId:
+                variant === 'order_complete' ? `${record.requestId}-complete` : record.requestId,
             })
           );
         } catch (err: unknown) {
@@ -4326,7 +4331,7 @@ async function processTelegramUpdate(
       chatId,
       `<b>Successfully Complete ✅</b> sent to user for <code>#${escapeTelegramHtml(completedRecord.requestId)}</code>.\n🎉 Order Complete!`
     );
-    void sendWebPushForRequest(completedRecord);
+    void sendWebPushForRequest(completedRecord, 'order_complete');
     return;
   }
 
@@ -5424,12 +5429,33 @@ async function startServer() {
     const p256dh = typeof rawKeys?.p256dh === 'string' ? rawKeys.p256dh.trim() : '';
     const auth = typeof rawKeys?.auth === 'string' ? rawKeys.auth.trim() : '';
 
-    if (
-      !endpoint ||
-      (!endpoint.startsWith('https://') && !endpoint.startsWith('http://')) ||
-      !p256dh ||
-      !auth
-    ) {
+    const isSafeEndpoint = (() => {
+      try {
+        const parsed = new URL(endpoint);
+        if (parsed.protocol !== 'https:') return false;
+        const host = parsed.hostname.toLowerCase();
+        if (
+          !host ||
+          host === 'localhost' ||
+          host.endsWith('.local') ||
+          host.endsWith('.internal') ||
+          host === '::1' ||
+          host === '0.0.0.0' ||
+          host.startsWith('127.') ||
+          host.startsWith('10.') ||
+          host.startsWith('192.168.') ||
+          host.startsWith('169.254.') ||
+          /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+        ) {
+          return false;
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+
+    if (!isSafeEndpoint || !p256dh || !auth) {
       res.status(400).json({ok: false, message: 'Invalid Web Push subscription object.'});
       return;
     }
