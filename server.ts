@@ -1088,7 +1088,8 @@ async function sendLocalPhotoToTelegramChat(
   botToken: string,
   chatId: string,
   relativePublicPath: string,
-  caption: string
+  caption: string,
+  replyMarkup?: Record<string, unknown>
 ): Promise<{ok: boolean; error?: string}> {
   try {
     const absPath = path.join(process.cwd(), relativePublicPath.replace(/^\/+/, ''));
@@ -1101,6 +1102,9 @@ async function sendLocalPhotoToTelegramChat(
     form.append('chat_id', chatId);
     form.append('caption', caption.slice(0, 1020));
     form.append('parse_mode', 'HTML');
+    if (replyMarkup) {
+      form.append('reply_markup', JSON.stringify(replyMarkup));
+    }
     form.append('photo', new Blob([bytes], {type: mimeType}), fileName);
 
     const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
@@ -2988,6 +2992,12 @@ async function handleTelegramCallbackQuery(
       return;
     }
 
+    const paymentIssueReplyMarkup = {
+      inline_keyboard: [
+        [{text: '• For any issue Contact us •', url: 'https://t.me/TXGMANAGER'}],
+      ],
+    };
+
     if (action === 'payqr_bep20') {
       await callTelegramApi(supportToken, 'answerCallbackQuery', {
         callback_query_id: query.id,
@@ -3009,11 +3019,14 @@ async function handleTelegramCallbackQuery(
         supportToken,
         chatId,
         'public/assets/aistudio/IMG_20261130_105618_370_68acef22.jpg',
-        bep20Caption
+        bep20Caption,
+        paymentIssueReplyMarkup
       );
 
       if (!photoRes.ok) {
-        await sendTelegramMessage(supportToken, chatId, bep20Caption);
+        await sendTelegramMessage(supportToken, chatId, bep20Caption, {
+          reply_markup: paymentIssueReplyMarkup,
+        });
       }
 
       await withStoreLock(async () => {
@@ -3056,11 +3069,14 @@ async function handleTelegramCallbackQuery(
         supportToken,
         chatId,
         'public/assets/aistudio/IMG_20261130_110928_658_05d2abe9.jpg',
-        trc20Caption
+        trc20Caption,
+        paymentIssueReplyMarkup
       );
 
       if (!photoRes.ok) {
-        await sendTelegramMessage(supportToken, chatId, trc20Caption);
+        await sendTelegramMessage(supportToken, chatId, trc20Caption, {
+          reply_markup: paymentIssueReplyMarkup,
+        });
       }
 
       await withStoreLock(async () => {
@@ -3100,11 +3116,14 @@ async function handleTelegramCallbackQuery(
       supportToken,
       chatId,
       'public/assets/aistudio/IMG_20261130_111305_281_38b75e99.jpg',
-      binanceCaption
+      binanceCaption,
+      paymentIssueReplyMarkup
     );
 
     if (!photoRes.ok) {
-      await sendTelegramMessage(supportToken, chatId, binanceCaption);
+      await sendTelegramMessage(supportToken, chatId, binanceCaption, {
+        reply_markup: paymentIssueReplyMarkup,
+      });
     }
 
     await withStoreLock(async () => {

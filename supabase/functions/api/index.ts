@@ -762,7 +762,8 @@ async function sendTelegramPhoto(
   bytes: Uint8Array,
   mimeType: string,
   fileName: string,
-  caption: string
+  caption: string,
+  replyMarkup?: Record<string, unknown>
 ): Promise<{ok: boolean; error?: string}> {
   try {
     const form = new FormData();
@@ -776,6 +777,9 @@ async function sendTelegramPhoto(
     );
     form.append('caption', caption.slice(0, 1020));
     form.append('parse_mode', 'HTML');
+    if (replyMarkup) {
+      form.append('reply_markup', JSON.stringify(replyMarkup));
+    }
     const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
       method: 'POST',
       body: form,
@@ -795,7 +799,8 @@ async function sendPaymentQrPhoto(
   botToken: string,
   chatId: string,
   assetFilename: string,
-  caption: string
+  caption: string,
+  replyMarkup?: Record<string, unknown>
 ): Promise<{ok: boolean; error?: string}> {
   const configuredSite = getEnv('PUBLIC_SITE_URL') || DEFAULT_PUBLIC_SITE_URL;
   let safeOrigin = DEFAULT_PUBLIC_SITE_URL;
@@ -816,19 +821,31 @@ async function sendPaymentQrPhoto(
     if (assetRes.ok) {
       const buf = new Uint8Array(await assetRes.arrayBuffer());
       const ext = safeFile.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
-      const uploadRes = await sendTelegramPhoto(botToken, chatId, buf, ext, safeFile, caption);
+      const uploadRes = await sendTelegramPhoto(
+        botToken,
+        chatId,
+        buf,
+        ext,
+        safeFile,
+        caption,
+        replyMarkup
+      );
       if (uploadRes.ok) return uploadRes;
     }
   } catch {
     // Fall back to URL / text below
   }
 
-  const directUrlRes = await callTelegramApi(botToken, 'sendPhoto', {
+  const directPayload: Record<string, unknown> = {
     chat_id: chatId,
     photo: assetUrl,
     caption: caption.slice(0, 1020),
     parse_mode: 'HTML',
-  });
+  };
+  if (replyMarkup) {
+    directPayload.reply_markup = replyMarkup;
+  }
+  const directUrlRes = await callTelegramApi(botToken, 'sendPhoto', directPayload);
   if (directUrlRes.ok) return {ok: true};
   return {ok: false, error: directUrlRes.description || 'QR image unavailable'};
 }
@@ -2704,6 +2721,12 @@ async function handleTelegramCallbackQuery(
   }
 
   if (action === 'payqr_bep20' || action === 'payqr_trc20' || action === 'payqr_binance') {
+    const paymentIssueReplyMarkup = {
+      inline_keyboard: [
+        [{text: '• For any issue Contact us •', url: 'https://t.me/TXGMANAGER'}],
+      ],
+    };
+
     if (action === 'payqr_bep20') {
       await callTelegramApi(supportToken, 'answerCallbackQuery', {
         callback_query_id: query.id,
@@ -2723,10 +2746,13 @@ async function handleTelegramCallbackQuery(
         supportToken,
         chatId,
         'IMG_20261130_105618_370_68acef22.jpg',
-        caption
+        caption,
+        paymentIssueReplyMarkup
       );
       if (!photoRes.ok) {
-        await sendTelegramMessage(supportToken, chatId, caption);
+        await sendTelegramMessage(supportToken, chatId, caption, {
+          reply_markup: paymentIssueReplyMarkup,
+        });
       }
       await upsertSupabaseRequest({
         ...current,
@@ -2754,10 +2780,13 @@ async function handleTelegramCallbackQuery(
         supportToken,
         chatId,
         'IMG_20261130_110928_658_05d2abe9.jpg',
-        caption
+        caption,
+        paymentIssueReplyMarkup
       );
       if (!photoRes.ok) {
-        await sendTelegramMessage(supportToken, chatId, caption);
+        await sendTelegramMessage(supportToken, chatId, caption, {
+          reply_markup: paymentIssueReplyMarkup,
+        });
       }
       await upsertSupabaseRequest({
         ...current,
@@ -2782,10 +2811,13 @@ async function handleTelegramCallbackQuery(
       supportToken,
       chatId,
       'IMG_20261130_111305_281_38b75e99.jpg',
-      caption
+      caption,
+      paymentIssueReplyMarkup
     );
     if (!photoRes.ok) {
-      await sendTelegramMessage(supportToken, chatId, caption);
+      await sendTelegramMessage(supportToken, chatId, caption, {
+        reply_markup: paymentIssueReplyMarkup,
+      });
     }
     await upsertSupabaseRequest({
       ...current,
