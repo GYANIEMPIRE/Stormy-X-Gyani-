@@ -350,57 +350,73 @@ function SupportRequestForm({category, onClose, onDone}: RequestFormProps) {
   if (submittedReceipt) {
     return (
       <div className="p-6 sm:p-8 text-center">
-        <div
-          className={`mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl border ${
-            isRemoval
-              ? 'border-red-500/30 bg-red-500/15 text-red-400'
-              : 'border-blue-500/30 bg-blue-500/15 text-blue-400'
-          }`}
-        >
-          <CheckCircle2 className="h-7 w-7" />
+        {/* Unique Emerald-Cyan-Gold Aurora Verified Emblem */}
+        <div className="relative mx-auto inline-flex items-center justify-center">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-3 rounded-full bg-gradient-to-tr from-emerald-500/35 via-cyan-400/25 to-amber-400/35 blur-xl"
+          />
+          <div className="relative inline-flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-emerald-400 via-cyan-300 to-amber-300 p-[2px] shadow-[0_0_30px_rgba(52,211,153,0.4)]">
+            <div className="flex h-full w-full items-center justify-center rounded-full bg-[#071828]/90 backdrop-blur-md">
+              <CheckCircle2 className="h-8 w-8 text-emerald-300" />
+            </div>
+          </div>
         </div>
 
-        <h3 className="mt-5 font-display text-2xl font-bold text-white">
+        <p className="mt-5 text-[11px] font-bold tracking-[0.24em] text-emerald-300 uppercase">
+          Verified Dispatch
+        </p>
+
+        <h3 className="mt-1.5 font-display text-2xl font-bold bg-gradient-to-r from-white via-emerald-100 to-amber-200 bg-clip-text text-transparent">
           {isRemoval ? 'Removal Request Dispatched' : 'Recovery Request Dispatched'}
         </h3>
-        <p className="mt-2 text-sm leading-relaxed text-slate-300 max-w-md mx-auto">
+        <p className="mt-2 text-sm leading-relaxed text-slate-200/85 max-w-md mx-auto">
           {submittedReceipt.message}
         </p>
 
-        <div className="mt-6 rounded-xl border border-white/10 bg-[#06080f]/80 p-4 text-left space-y-3">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-xs font-medium text-slate-400">Request ID</span>
-            <div className="flex items-center gap-2">
-              <span className="font-mono-tabular text-sm font-semibold text-white">
-                {submittedReceipt.requestId}
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyId}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-                aria-label="Copy Request ID"
-              >
-                {copiedId ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              </button>
+        {/* Prismatic Frosted Receipt Summary */}
+        <div className="mt-6 rounded-2xl bg-gradient-to-br from-emerald-400/65 via-cyan-300/35 to-amber-300/65 p-[1px] shadow-[0_18px_45px_-12px_rgba(16,185,129,0.28)]">
+          <div className="rounded-[15px] bg-gradient-to-b from-[#0a1d2e]/90 via-[#081524]/95 to-[#0c172c]/95 p-4 sm:p-5 text-left space-y-3 backdrop-blur-xl">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-xs font-medium text-emerald-200/80">Request ID</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-mono-tabular text-sm font-bold bg-gradient-to-r from-emerald-200 via-white to-amber-200 bg-clip-text text-transparent break-all text-right">
+                  {submittedReceipt.requestId}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyId}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-400/35 bg-emerald-400/10 text-emerald-200 hover:bg-emerald-400/20 hover:text-white cursor-pointer transition-colors"
+                  aria-label="Copy Request ID"
+                >
+                  {copiedId ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-300" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-3">
-            <span className="text-xs font-medium text-slate-400">Request Type</span>
-            <span
-              className={`text-xs font-semibold uppercase tracking-wide ${
-                submittedReceipt.requestType === 'removal' ? 'text-red-300' : 'text-blue-300'
-              }`}
-            >
-              {submittedReceipt.requestType}
-            </span>
-          </div>
+            <div className="flex items-center justify-between gap-4 border-t border-white/15 pt-3">
+              <span className="text-xs font-medium text-cyan-200/80">Request Type</span>
+              <span
+                className={`text-xs font-bold uppercase tracking-wider ${
+                  submittedReceipt.requestType === 'removal'
+                    ? 'text-rose-300'
+                    : 'text-cyan-300'
+                }`}
+              >
+                {submittedReceipt.requestType}
+              </span>
+            </div>
 
-          <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-3">
-            <span className="text-xs font-medium text-slate-400">Submitted</span>
-            <span className="font-mono-tabular text-xs text-slate-300">
-              {new Date(submittedReceipt.submittedAt).toLocaleString()}
-            </span>
+            <div className="flex items-center justify-between gap-4 border-t border-white/15 pt-3">
+              <span className="text-xs font-medium text-amber-200/80">Submitted</span>
+              <span className="font-mono-tabular text-xs text-amber-100/90">
+                {new Date(submittedReceipt.submittedAt).toLocaleString()}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -408,21 +424,21 @@ function SupportRequestForm({category, onClose, onDone}: RequestFormProps) {
           !notifStatus.isEmbeddedIframe &&
           ((notifStatus.isIOS && !notifStatus.isStandalone) ||
             notifStatus.permission === 'default') && (
-            <div className="mt-4 rounded-xl border border-blue-500/25 bg-blue-950/30 px-4 py-3 text-left text-xs text-slate-200">
+            <div className="mt-4 rounded-2xl border border-cyan-400/35 bg-cyan-950/35 px-4 py-3 text-left text-xs text-slate-100 backdrop-blur-md">
               {notifStatus.isIOS && !notifStatus.isStandalone ? (
-                <p className="text-slate-300 leading-relaxed">
+                <p className="text-slate-200 leading-relaxed">
                   For iPhone / iPad lock-screen push alerts after payment confirmation, tap{' '}
                   <strong>Share</strong> → <strong>Add to Home Screen</strong> in Safari.
                 </p>
               ) : (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <span className="text-slate-300">
+                  <span className="text-slate-200">
                     Allow device notifications to get an alert when your payment is confirmed.
                   </span>
                   <button
                     type="button"
                     onClick={handleEnableDeviceAlerts}
-                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 cursor-pointer whitespace-nowrap"
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:brightness-110 cursor-pointer whitespace-nowrap"
                   >
                     <Bell className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Allow Notifications</span>
@@ -436,7 +452,7 @@ function SupportRequestForm({category, onClose, onDone}: RequestFormProps) {
           <button
             type="button"
             onClick={resetForAnother}
-            className="w-full sm:w-auto rounded-xl border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+            className="w-full sm:w-auto rounded-full border border-white/25 bg-white/[0.08] px-6 py-3 text-sm font-semibold text-white hover:bg-white/[0.16] transition-colors cursor-pointer backdrop-blur-md"
           >
             Submit Another Request
           </button>
@@ -449,7 +465,7 @@ function SupportRequestForm({category, onClose, onDone}: RequestFormProps) {
                 onClose();
               }
             }}
-            className="w-full sm:w-auto rounded-xl border border-white/10 bg-white/[0.03] px-6 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+            className="w-full sm:w-auto rounded-full bg-gradient-to-r from-emerald-300 via-teal-200 to-amber-200 px-8 py-3 text-sm font-display font-bold tracking-wide text-slate-950 shadow-[0_10px_28px_rgba(52,211,153,0.35)] hover:brightness-105 hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer"
           >
             Done
           </button>
