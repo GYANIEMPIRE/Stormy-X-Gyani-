@@ -62,6 +62,52 @@
   animation: orbit-spin 18s linear infinite;
 }
 
+/* Overhead Spotlight + Dark Blue Brick Backdrop for Support Request Modal */
+.spotlight-brick-backdrop {
+  background-color: #07162b;
+  background-image:
+    radial-gradient(ellipse 68% 42% at 50% 6%, rgba(255, 234, 179, 0.22) 0%, rgba(56, 130, 214, 0.18) 38%, rgba(4, 10, 22, 0.88) 82%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0px, rgba(255, 255, 255, 0.04) 1px, transparent 1px, transparent 22px),
+    linear-gradient(180deg, transparent 20px, rgba(3, 9, 20, 0.72) 20px, rgba(3, 9, 20, 0.72) 22px),
+    linear-gradient(90deg, rgba(3, 9, 20, 0.68) 0px, rgba(3, 9, 20, 0.68) 2px, transparent 2px, transparent 54px);
+  background-size: 100% 100%, 54px 44px, 54px 22px, 54px 44px;
+  background-position: 0 0, 0 0, 0 0, 0 0;
+}
+
+.spotlight-brick-stagger {
+  background-image:
+    linear-gradient(90deg, transparent 26px, rgba(3, 9, 20, 0.68) 26px, rgba(3, 9, 20, 0.68) 28px, transparent 28px);
+  background-size: 54px 44px;
+  background-position: 0 22px;
+  -webkit-mask-image: repeating-linear-gradient(180deg, transparent 0px, transparent 22px, #000 22px, #000 44px);
+  mask-image: repeating-linear-gradient(180deg, transparent 0px, transparent 22px, #000 22px, #000 44px);
+}
+
+.spotlight-beam-cone {
+  background: radial-gradient(
+    ellipse 62% 72% at 50% 0%,
+    rgba(255, 246, 214, 0.92) 0%,
+    rgba(255, 214, 138, 0.56) 24%,
+    rgba(253, 186, 116, 0.18) 54%,
+    rgba(253, 186, 116, 0) 78%
+  );
+  clip-path: polygon(37% 0%, 63% 0%, 96% 100%, 4% 100%);
+}
+
+.frosted-spotlight-card {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 248, 232, 0.2) 0%,
+    rgba(255, 255, 255, 0.09) 24%,
+    rgba(13, 27, 48, 0.54) 100%
+  );
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow:
+    0 28px 65px -16px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 244, 214, 0.55);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
